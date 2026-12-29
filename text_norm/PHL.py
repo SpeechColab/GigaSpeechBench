@@ -12,10 +12,10 @@ def normalize(text: str) -> str:
     1. Protect URL/email
     2. Remove accents
     3. Remove repeated characters
-    4. Expand contractions
-    5. Standardize spelling
-    6. Clean up
-    7. Remove punctuation (key: before restoring)
+    4. Standardize spelling
+    5. Clean up
+    6. Remove punctuation (key: before restoring)
+    7. Unify the spacing and the i/u glide
     8. Restore URL/email
     9. Uppercase
     
@@ -36,13 +36,15 @@ def normalize(text: str) -> str:
     # ===== Core normalization =====
     text = remove_accents(text)
     text = reduce_repeated_characters(text)
-    text = expand_contractions(text)
     text = standardize_spelling(text)
 
     # ===== Post-processing =====
     text = clean_text(text)
 
     text = remove_punctuation(text)   # 👈 key: before restore
+
+    text = unify_spacing(text)
+    text = unify_glides(text)
 
     text = restore_protected_content(text, protected_spans)
 
@@ -91,35 +93,30 @@ def remove_accents(text: str) -> str:
 
 
 def reduce_repeated_characters(text: str) -> str:
-    return re.sub(r'([a-zA-Z])\1+', r'\1', text)
-
-
-def expand_contractions(text: str) -> str:
-    CONTRACTIONS = {
-        r"'yung\b": "ang",
-        r"'yng\b": "ang",
-        r"'ung\b": "ang",
-        r"d'yan\b": "diyan",
-        r"n'ung\b": "ng",
-
-        r"'y\b": "ang",
-        r"'t\b": "at",
-        r"'n\b": "ng",
-        r"'di\b": "hindi",
-        r"'pag\b": "kapag",
-    }
-
-    for pattern, replacement in CONTRACTIONS.items():
-        text = re.sub(pattern, replacement, text, flags=re.IGNORECASE)
-
-    return text
+    # "oo" (yes) must not become "o" (or)
+    return re.sub(r'(?!\boo\b)([a-z])\1+', r'\1', text, flags=re.IGNORECASE)
 
 
 def standardize_spelling(text: str) -> str:
+    # Repeated letters are already reduced here, so "doon" arrives as "don".
     SPELLING_VARIANTS = {
         'azucar': 'asukal',
         'kompyuter': 'komputer',
         'nang': 'ng',
+        # One word, written with either o or u
+        'dun': 'don',
+        'nun': 'non',
+        'nung': 'nong',
+        'ganun': 'ganon',
+        'ganung': 'ganong',
+        'yun': 'yon',
+        'yung': 'yong',
+        'iyun': 'iyon',
+        'iyung': 'iyong',
+        # Other common double spellings
+        'kase': 'kasi',
+        'ok': 'okay',
+        'um': 'uhm',
     }
 
     words = text.split()
@@ -145,6 +142,40 @@ def adjust_case(original: str, replacement: str) -> str:
     elif original.istitle():
         return replacement.capitalize()
     return replacement.lower()
+
+
+def unify_spacing(text: str) -> str:
+    """
+    Common words written with or without a space:
+    nalang = na lang, pag aaral = pag-aaral
+    """
+    SPLIT = {
+        'diba': 'di ba',
+        'kaba': 'ka ba',
+        'kana': 'ka na',
+        'nalang': 'na lang',
+        'nanaman': 'na naman',
+        'napo': 'na po',
+        'narin': 'na rin',
+        'palang': 'pa lang',
+        'parin': 'pa rin',
+        'sainyo': 'sa inyo',
+        'sakanila': 'sa kanila',
+        'sakaniya': 'sa kaniya',
+        'sakanya': 'sa kanya',
+        'sayo': 'sa yo',
+    }
+    text = ' '.join(SPLIT.get(word.lower(), word) for word in text.split())
+    # One g is enough: a solid "paggawa" is already "pagawa" here
+    return re.sub(r'\b([mnp]a)(?:g\s+g?|gg)(?=[a-z])', r'\1g', text, flags=re.IGNORECASE)
+
+
+def unify_glides(text: str) -> str:
+    """siya = sya, niyo = nyo, diyan = dyan, puwede = pwede, kuwento = kwento"""
+    return re.sub(
+        r'(?<=[b-df-hj-np-tv-z])(?:i(?=y[aeiou])|u(?=w[aeiou]))',
+        '', text, flags=re.IGNORECASE
+    )
 
 
 # =========================
